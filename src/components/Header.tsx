@@ -1,24 +1,17 @@
 import { Cpu, Download, Globe, Layers, Moon, Sun } from 'lucide-react';
 import { getEnvironmentBadgeLabel, isDesktop } from '../services/engineAdapter';
 import { useCompressorStore } from '../store/useCompressorStore';
-import { useToastStore } from '../store/useToastStore';
+
+const DESKTOP_RELEASES_URL =
+  import.meta.env.VITE_DESKTOP_RELEASES_URL ||
+  'https://github.com/AgassiPutra/kecotapp/releases/latest';
 
 export function Header() {
   const theme = useCompressorStore((state) => state.theme);
   const toggleTheme = useCompressorStore((state) => state.toggleTheme);
-  const pushToast = useToastStore((state) => state.pushToast);
 
   const desktopMode = isDesktop();
   const envBadge = getEnvironmentBadgeLabel();
-
-  const handleDesktopDownloadClick = () => {
-    pushToast({
-      variant: 'info',
-      title: 'Desktop App (Tauri v2)',
-      description:
-        'Native Rust + Ghostscript desktop builds for large batches will be packaged in Phase 4.',
-    });
-  };
 
   return (
     <header className="sticky top-0 z-30 h-14 border-b border-slate-200/90 bg-white/85 backdrop-blur-md transition-colors dark:border-[#232832] dark:bg-[#14171D]/85">
@@ -45,15 +38,16 @@ export function Header() {
         {/* Right: Desktop CTA (Web only) + Theme Toggle */}
         <div className="flex shrink-0 items-center gap-2">
           {!desktopMode && (
-            <button
-              type="button"
-              onClick={handleDesktopDownloadClick}
+            <a
+              href={DESKTOP_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] dark:border-[#232832] dark:bg-[#0B0D10]/70 dark:text-[#9CA3AF] dark:hover:border-[#323947] dark:hover:bg-[#1B2028] dark:hover:text-[#F3F4F6]"
             >
               <Download className="h-3.5 w-3.5 text-[#3B82F6]" aria-hidden="true" />
               <span className="hidden sm:inline">Download Desktop App</span>
               <span className="sm:hidden">Desktop App</span>
-            </button>
+            </a>
           )}
 
           <button
