@@ -2,6 +2,7 @@ import {
   AlertCircle,
   ArrowRight,
   Download,
+  FilePenLine,
   FileSpreadsheet,
   FileText,
   FolderOpen,
@@ -22,6 +23,7 @@ interface FileQueueRowProps {
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
   onSave: (item: QueueFileItem) => void;
+  onEditPdf: (item: QueueFileItem) => void;
 }
 
 const CATEGORY_VISUALS: Record<
@@ -75,6 +77,7 @@ export function FileQueueRow({
   onRemove,
   onRetry,
   onSave,
+  onEditPdf,
 }: FileQueueRowProps) {
   const desktopMode = isDesktop();
   const visual = CATEGORY_VISUALS[item.category];
@@ -220,6 +223,18 @@ export function FileQueueRow({
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Retry
+          </button>
+        )}
+
+        {item.category === 'pdf' && item.status !== 'compressing' && (
+          <button
+            type="button"
+            onClick={() => onEditPdf(item)}
+            title={`Edit ${item.name} (organize, annotate, sign, whiteout, metadata)`}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-[#3B82F6]/45 hover:bg-[#3B82F6]/10 hover:text-[#3B82F6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] dark:border-[#232832] dark:bg-[#0B0D10] dark:text-[#9CA3AF] dark:hover:border-[#3B82F6]/50 dark:hover:bg-[#3B82F6]/12 dark:hover:text-[#60A5FA]"
+          >
+            <FilePenLine className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Edit PDF</span>
           </button>
         )}
 

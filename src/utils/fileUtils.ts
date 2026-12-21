@@ -32,21 +32,28 @@ export function detectFileCategory(
   return EXTENSION_CATEGORY_MAP[ext] ?? null;
 }
 
+export function getSuffixedFileName(
+  originalName: string,
+  suffix: string,
+): string {
+  const lastDot = originalName.lastIndexOf('.');
+  if (lastDot <= 0) {
+    return `${originalName}-${suffix}`;
+  }
+  const baseName = originalName.slice(0, lastDot);
+  const ext = originalName.slice(lastDot);
+  if (baseName.endsWith(`-${suffix}`)) {
+    return originalName;
+  }
+  return `${baseName}-${suffix}${ext}`;
+}
+
 /**
  * Ensures original files are never overwritten by appending `-compressed`
  * before the extension (e.g., `laporan.pdf` -> `laporan-compressed.pdf`).
  */
 export function getCompressedFileName(originalName: string): string {
-  const lastDot = originalName.lastIndexOf('.');
-  if (lastDot <= 0) {
-    return `${originalName}-compressed`;
-  }
-  const baseName = originalName.slice(0, lastDot);
-  const ext = originalName.slice(lastDot);
-  if (baseName.endsWith('-compressed')) {
-    return originalName;
-  }
-  return `${baseName}-compressed${ext}`;
+  return getSuffixedFileName(originalName, 'compressed');
 }
 
 export function formatBytes(bytes: number, decimals = 1): string {

@@ -29,9 +29,12 @@ pub fn resolve_quality(options: &CompressionOptions) -> u8 {
     }
 }
 
-/// Generates a non-destructive output path in the same directory as `source_path`:
-/// `report.pdf` -> `report-compressed.pdf`, or `report-compressed (1).pdf` if taken.
-pub fn resolve_unique_output_path(source_path: &Path) -> Result<PathBuf, CompressionError> {
+/// Generates a non-destructive output path in the same directory as `source_path`
+/// using the provided suffix (e.g., `report.pdf` + `compressed` -> `report-compressed.pdf`).
+pub fn resolve_unique_suffixed_path(
+    source_path: &Path,
+    suffix_label: &str,
+) -> Result<PathBuf, CompressionError> {
     let parent = source_path.parent().unwrap_or_else(|| Path::new("."));
     let stem = source_path
         .file_stem()
@@ -39,10 +42,21 @@ pub fn resolve_unique_output_path(source_path: &Path) -> Result<PathBuf, Compres
         .ok_or_else(|| CompressionError::Processing("Invalid source file name.".into()))?;
     let ext = source_path.extension().and_then(|e| e.to_str());
 
-    let base_stem = if stem.ends_with("-compressed") {
+    let clean_suffix: String = suffix_label
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let suffix_tag = if clean_suffix.is_empty() {
+        "edited".to_string()
+    } else {
+        clean_suffix
+    };
+
+    let expected_ending = format!("-{suffix_tag}");
+    let base_stem = if stem.ends_with(&expected_ending) {
         stem.to_string()
     } else {
-        format!("{stem}-compressed")
+        format!("{stem}-{suffix_tag}")
     };
 
     let build_candidate = |suffix: Option<u32>| -> PathBuf {
@@ -70,6 +84,12 @@ pub fn resolve_unique_output_path(source_path: &Path) -> Result<PathBuf, Compres
     Err(CompressionError::Processing(
         "Unable to determine a unique output filename.".into(),
     ))
+}
+
+/// Generates a non-destructive output path in the same directory as `source_path`:
+/// `report.pdf` -> `report-compressed.pdf`, or `report-compressed (1).pdf` if taken.
+pub fn resolve_unique_output_path(source_path: &Path) -> Result<PathBuf, CompressionError> {
+    resolve_unique_suffixed_path(source_path, "compressed")
 }
 
 /// Creates a unique temporary file path in the destination directory so atomic rename

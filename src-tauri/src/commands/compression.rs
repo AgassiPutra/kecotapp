@@ -11,7 +11,7 @@ use crate::models::{
     NativeFileInfo,
 };
 use crate::state::AppState;
-use crate::utils::{resolve_unique_output_path, TempFileGuard};
+use crate::utils::{resolve_unique_output_path, resolve_unique_suffixed_path, TempFileGuard};
 
 const MAX_FALLBACK_READ_BYTES: u64 = 100 * 1024 * 1024; // 100 MB safety cap for Web Worker fallback
 
@@ -251,6 +251,76 @@ pub fn write_fallback_output(
         output_path: final_path.to_string_lossy().to_string(),
         original_size,
         compressed_size,
+        already_optimized: false,
+    })
+}
+
+/// Persists an edited/extracted PDF received over raw binary IPC (`InvokeBody::Raw`)
+/// next to the original file using non-destructive `-edited` or `-extracted` naming.
+#[tauri::command]
+pub fn write_edited_pdf(
+    request: Request<'_>,
+) -> Result<NativeCompressionResult, String> {
+    let encoded_path = request
+        .headers()
+        .get("x-source-path")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| {
+            String::from(CompressionError::Processing(
+                "Missing x-source-path header.".into(),
+            ))
+        })?;
+
+    let source_path = percent_decode_utf8(encoded_path).map_err(String::from)?;
+    let suffix = request
+        .headers()
+        .get("x-output-suffix")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("edited");
+
+    let bytes = match request.body() {
+        InvokeBody::Raw(data) => {
+            if (data.len() as u64) > MAX_FALLBACK_READ_BYTES {
+                return Err(CompressionError::Processing(
+                    "Edited PDF exceeds 100 MB IPC write limit.".into(),
+                )
+                .into());
+            }
+            data
+        }
+        _ => {
+            return Err(CompressionError::Processing(
+                "Expected raw binary payload for edited PDF.".into(),
+            )
+            .into());
+        }
+    };
+
+    let src = PathBuf::from(&source_path);
+    let original_size = fs::metadata(&src).map(|m| m.len()).unwrap_or(0);
+    let final_path = resolve_unique_suffixed_path(&src, suffix).map_err(String::from)?;
+    let temp_path = crate::utils::build_temp_path(&final_path, "edited");
+    let mut guard = TempFileGuard::new(temp_path);
+
+    fs::write(guard.path(), bytes)
+        .map_err(CompressionError::Io)
+        .map_err(String::from)?;
+    fs::rename(guard.path(), &final_path)
+        .map_err(CompressionError::Io)
+        .map_err(String::from)?;
+    guard.disarm();
+
+    let output_name = final_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("document-edited.pdf")
+        .to_string();
+
+    Ok(NativeCompressionResult {
+        output_name,
+        output_path: final_path.to_string_lossy().to_string(),
+        original_size,
+        compressed_size: bytes.len() as u64,
         already_optimized: false,
     })
 }

@@ -6,7 +6,8 @@ pub mod utils;
 
 use commands::compression::{
     cancel_compression, check_desktop_capabilities, compress_file, inspect_files,
-    open_output_folder, read_file_for_fallback, reveal_in_folder, write_fallback_output,
+    open_output_folder, read_file_for_fallback, reveal_in_folder, write_edited_pdf,
+    write_fallback_output,
 };
 use state::AppState;
 
@@ -23,6 +24,7 @@ pub fn run() {
             cancel_compression,
             read_file_for_fallback,
             write_fallback_output,
+            write_edited_pdf,
             reveal_in_folder,
             open_output_folder,
         ])

@@ -10,6 +10,7 @@ Aplikasi kompresi file **100% lokal & privacy-first** untuk **PDF**, **Office Do
 | **Images (JPG/PNG/WebP)** | `createImageBitmap` + `OffscreenCanvas` (preservasi transparansi PNG) | Native Rust `image` crate (preservasi transparansi PNG, WebP lossless saat downscale) |
 | **Office (DOCX/PPTX/XLSX)** | `jszip` + re-encode media raster `>= 15 KB` (anti-corrupt) | Paralel `rayon` + `zip` DEFLATE Lv. 6/9 (anti-corrupt) |
 | **PDF** | `pdf-lib` (preserve selectable text) + opsi opt-in Rasterize via `pdfjs-dist` lokal | Ghostscript (`/screen`, `/ebook`, `/printer`) + fallback otomatis ke PDF Web Worker bila Ghostscript belum terpasang |
+| **Edit PDF** | Tombol **Edit PDF** per baris: Merge, Split/Extract, Rotate, Reorder, Delete, Text, Whiteout, Highlight, Sign, Image/Stamp, Watermark, Metadata | Sama + simpan non-destruktif `<nama>-edited.pdf` langsung ke disk lewat raw binary IPC |
 | **Output & Keamanan File** | Suffix `-compressed`, anti-bengkak (`Already optimized`), batch `.zip` | Non-destruktif (`-compressed`, `(1)`, `(2)`), baca langsung dari disk (`sourcePath`), tombol *Reveal* & *Open Output Folder* |
 
 ## Menjalankan di Local Dev
@@ -51,7 +52,7 @@ Resolver di `src-tauri/src/compressor/pdf.rs` mencari Ghostscript secara berurut
 3. **Lokasi instalasi standar Windows** (`C:\Program Files\gs\gs*\bin\gswin64c.exe`).
 
 Instalasi sistem cepat:
-- **Windows:** `winget install ArtifexSoftware.Ghostscript`
+- **Windows:** `choco install ghostscript -y` (atau download installer 64-bit dari [Ghostscript Releases](https://github.com/ArtifexSoftware/ghostpdl-downloads/releases))
 - **macOS:** `brew install ghostscript`
 - **Linux (Debian/Ubuntu):** `sudo apt install ghostscript`
 

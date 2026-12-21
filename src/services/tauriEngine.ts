@@ -8,6 +8,7 @@ import type {
   QueueFileItem,
   SaveAllResult,
 } from '../types/compression';
+import type { SavedEditedPdfResult } from '../types/pdfEditor';
 import { webEngine } from './webEngine';
 
 interface RustProgressPayload {
@@ -134,6 +135,41 @@ async function compressPdfViaWebFallback(
 export async function checkDesktopCapabilities(): Promise<DesktopCapabilities> {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<DesktopCapabilities>('check_desktop_capabilities');
+}
+
+export async function readNativePdfBytes(sourcePath: string): Promise<Uint8Array> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const rawBuffer = await invoke<ArrayBuffer>('read_file_for_fallback', {
+    sourcePath,
+  });
+  return new Uint8Array(rawBuffer);
+}
+
+export async function saveNativeEditedPdf(
+  sourcePath: string,
+  pdfBytes: Uint8Array,
+  suffix: string,
+): Promise<SavedEditedPdfResult> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const copy = new Uint8Array(pdfBytes.byteLength);
+  copy.set(pdfBytes);
+
+  const persisted = await invoke<RustNativeCompressionResult>(
+    'write_edited_pdf',
+    copy.buffer,
+    {
+      headers: {
+        'x-source-path': encodeURIComponent(sourcePath),
+        'x-output-suffix': suffix,
+      },
+    },
+  );
+
+  return {
+    outputName: persisted.outputName,
+    outputPath: persisted.outputPath,
+    size: persisted.compressedSize,
+  };
 }
 
 export async function pickNativeFiles(): Promise<NativeFileEntry[]> {

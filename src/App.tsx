@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   ActionBar,
   Dropzone,
@@ -22,6 +23,10 @@ import type {
   QueueFileItem,
 } from './types/compression';
 import { formatBytes } from './utils/fileUtils';
+
+const PdfEditorModal = lazy(
+  () => import('./components/pdf-editor/PdfEditorModal'),
+);
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
@@ -47,6 +52,7 @@ export function App() {
 
   const controllersRef = useRef<Map<string, AbortController>>(new Map());
   const batchCancelledRef = useRef(false);
+  const [editingPdfId, setEditingPdfId] = useState<string | null>(null);
 
   // Sync theme state to <html> `.dark` class for Tailwind CSS v4 dark variant.
   useEffect(() => {
@@ -371,8 +377,27 @@ export function App() {
 
   const handleClearQueue = useCallback(() => {
     handleCancelCompression();
+    setEditingPdfId(null);
     clearQueue();
   }, [clearQueue, handleCancelCompression]);
+
+  const handleAddEditedPdfToQueue = useCallback(
+    (params: {
+      file?: File;
+      nativeEntry?: { sourcePath: string; name: string; size: number };
+    }) => {
+      if (params.nativeEntry) {
+        addNativeFiles([params.nativeEntry]);
+      } else if (params.file) {
+        addFiles([params.file]);
+      }
+    },
+    [addFiles, addNativeFiles],
+  );
+
+  const editingPdfItem = editingPdfId
+    ? (files.find((f) => f.id === editingPdfId) ?? null)
+    : null;
 
   const hasFiles = files.length > 0;
 
@@ -404,6 +429,7 @@ export function App() {
               onRemove={handleRemoveFile}
               onRetry={handleRetryFile}
               onSave={handleSaveSingle}
+              onEditPdf={(item) => setEditingPdfId(item.id)}
             />
           </div>
         )}
@@ -420,6 +446,25 @@ export function App() {
       />
 
       <ToastContainer />
+
+      {editingPdfItem && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/85 backdrop-blur-xs dark:bg-[#0B0D10]/85">
+              <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-700 shadow-lg dark:border-[#232832] dark:bg-[#14171D] dark:text-[#F3F4F6]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#3B82F6]" />
+                Opening PDF Editor…
+              </div>
+            </div>
+          }
+        >
+          <PdfEditorModal
+            item={editingPdfItem}
+            onClose={() => setEditingPdfId(null)}
+            onAddOutputToQueue={handleAddEditedPdfToQueue}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

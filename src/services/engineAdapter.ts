@@ -9,9 +9,13 @@ import type {
   RuntimeEnvironment,
   SaveAllResult,
 } from '../types/compression';
+import type { SavedEditedPdfResult } from '../types/pdfEditor';
+import { getSuffixedFileName, triggerBrowserDownload } from '../utils/fileUtils';
 import {
   checkDesktopCapabilities as checkTauriCapabilities,
   pickNativeFiles,
+  readNativePdfBytes,
+  saveNativeEditedPdf,
   subscribeNativeFileDrop,
   tauriEngine,
 } from './tauriEngine';
@@ -71,4 +75,40 @@ export async function subscribeDesktopFileDrop(handlers: {
     return () => {};
   }
   return subscribeNativeFileDrop(handlers);
+}
+
+export async function loadPdfBytesForEditor(
+  item: QueueFileItem,
+): Promise<Uint8Array> {
+  if (item.outputBlob) {
+    return new Uint8Array(await item.outputBlob.arrayBuffer());
+  }
+  if (item.file) {
+    return new Uint8Array(await item.file.arrayBuffer());
+  }
+  if (isDesktop()) {
+    const targetPath = item.outputPath || item.sourcePath;
+    if (targetPath) {
+      return readNativePdfBytes(targetPath);
+    }
+  }
+  throw new Error(`Unable to read PDF bytes for "${item.name}".`);
+}
+
+export async function saveEditedPdfOutput(
+  sourceItem: QueueFileItem,
+  pdfBytes: Uint8Array,
+  suffix: 'edited' | 'extracted' = 'edited',
+): Promise<SavedEditedPdfResult> {
+  if (isDesktop() && sourceItem.sourcePath) {
+    return saveNativeEditedPdf(sourceItem.sourcePath, pdfBytes, suffix);
+  }
+
+  const outputName = getSuffixedFileName(sourceItem.name, suffix);
+  const blob = new Blob([pdfBytes as BlobPart], { type: 'application/pdf' });
+  triggerBrowserDownload(blob, outputName);
+  return {
+    outputName,
+    size: blob.size,
+  };
 }
