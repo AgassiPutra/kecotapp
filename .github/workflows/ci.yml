@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  web-build:
+    name: Web Build & Architecture Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Guard UI isolation (zero direct Tauri/engine imports)
+        run: |
+          if grep -rnE "@tauri-apps|webEngine|tauriEngine" src/components src/App.tsx; then
+            echo "ERROR: Direct @tauri-apps or concrete engine import found in UI layer."
+            exit 1
+          fi
+          echo "Isolation check passed."
+
+      - name: Typecheck & build Web bundle
+        run: npm run build
+
+  rust-check:
+    name: Tauri Rust Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri v2 system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Build frontend dist for Tauri context validation
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run cargo check
+        run: cargo check --manifest-path src-tauri/Cargo.toml --all-targets
