@@ -105,8 +105,20 @@ pub fn compress_office_file(
 
     // Stage 2: Parallel image optimization via Rayon while preserving exact format/extension.
     let total_media = candidates.len();
-    let max_edge = Some(resolve_office_media_max_edge(&options.preset));
-    let quality = resolve_quality(options);
+    let target_bytes = options.target_size_kb.map(|kb| kb.max(10) * 1024);
+    let aggressive_target = target_bytes
+        .map(|limit| original_size > limit)
+        .unwrap_or(false);
+    let max_edge = Some(if aggressive_target {
+        resolve_office_media_max_edge(&options.preset).min(1024)
+    } else {
+        resolve_office_media_max_edge(&options.preset)
+    });
+    let quality = if aggressive_target {
+        resolve_quality(options).min(45)
+    } else {
+        resolve_quality(options)
+    };
     let processed_counter = AtomicUsize::new(0);
 
     let optimized_entries: Vec<(String, Vec<u8>)> = candidates
@@ -142,8 +154,12 @@ pub fn compress_office_file(
 
     let replacements: HashMap<String, Vec<u8>> = optimized_entries.into_iter().collect();
 
-    // Stage 3: Repack archive to a temp file using DEFLATE level 9 (Extreme) or level 6 (Balanced/Light).
-    let deflate_level: i64 = if options.preset == "extreme" { 9 } else { 6 };
+    // Stage 3: Repack archive to a temp file using DEFLATE level 9 (Extreme or Target Size) or level 6.
+    let deflate_level: i64 = if options.preset == "extreme" || aggressive_target {
+        9
+    } else {
+        6
+    };
     emit_progress(
         app,
         task_id,

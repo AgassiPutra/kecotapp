@@ -7,6 +7,7 @@ interface FileQueueProps {
   onRetry: (id: string) => void;
   onSave: (item: QueueFileItem) => void;
   onEditPdf: (item: QueueFileItem) => void;
+  onPreview: (item: QueueFileItem) => void;
 }
 
 export function FileQueue({
@@ -15,6 +16,7 @@ export function FileQueue({
   onRetry,
   onSave,
   onEditPdf,
+  onPreview,
 }: FileQueueProps) {
   const doneCount = files.filter((file) => file.status === 'done').length;
   const errorCount = files.filter((file) => file.status === 'error').length;
@@ -57,6 +59,7 @@ export function FileQueue({
             onRetry={onRetry}
             onSave={onSave}
             onEditPdf={onEditPdf}
+            onPreview={onPreview}
           />
         ))}
       </ul>

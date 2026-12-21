@@ -2,6 +2,7 @@ import {
   AlertCircle,
   ArrowRight,
   Download,
+  Eye,
   FilePenLine,
   FileSpreadsheet,
   FileText,
@@ -24,6 +25,7 @@ interface FileQueueRowProps {
   onRetry: (id: string) => void;
   onSave: (item: QueueFileItem) => void;
   onEditPdf: (item: QueueFileItem) => void;
+  onPreview: (item: QueueFileItem) => void;
 }
 
 const CATEGORY_VISUALS: Record<
@@ -78,6 +80,7 @@ export function FileQueueRow({
   onRetry,
   onSave,
   onEditPdf,
+  onPreview,
 }: FileQueueRowProps) {
   const desktopMode = isDesktop();
   const visual = CATEGORY_VISUALS[item.category];
@@ -188,6 +191,18 @@ export function FileQueueRow({
               <span className="animate-pop-in inline-flex items-center rounded-full border border-[#10B981]/25 bg-[#10B981]/12 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums dark:border-[#10B981]/30 dark:bg-[#10B981]/15 dark:text-[#10B981]">
                 -{savingsPercent}%
               </span>
+            )}
+
+            {(item.category === 'image' || item.category === 'pdf') && (
+              <button
+                type="button"
+                onClick={() => onPreview(item)}
+                title="Compare Before / After visual quality"
+                aria-label={`Preview before and after for ${item.name}`}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-[#3B82F6]/45 hover:bg-[#3B82F6]/8 hover:text-[#3B82F6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] dark:border-[#232832] dark:bg-[#0B0D10] dark:text-[#9CA3AF] dark:hover:border-[#3B82F6]/50 dark:hover:text-[#60A5FA]"
+              >
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             )}
 
             <button

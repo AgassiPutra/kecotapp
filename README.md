@@ -10,7 +10,8 @@ Aplikasi kompresi file **100% lokal & privacy-first** untuk **PDF**, **Office Do
 | **Images (JPG/PNG/WebP)** | `createImageBitmap` + `OffscreenCanvas` (preservasi transparansi PNG) | Native Rust `image` crate (preservasi transparansi PNG, WebP lossless saat downscale) |
 | **Office (DOCX/PPTX/XLSX)** | `jszip` + re-encode media raster `>= 15 KB` (anti-corrupt) | Paralel `rayon` + `zip` DEFLATE Lv. 6/9 (anti-corrupt) |
 | **PDF** | `pdf-lib` (preserve selectable text) + opsi opt-in Rasterize via `pdfjs-dist` lokal | Ghostscript (`/screen`, `/ebook`, `/printer`) + fallback otomatis ke PDF Web Worker bila Ghostscript belum terpasang |
-| **Edit PDF** | Tombol **Edit PDF** per baris: Merge, Split/Extract, Rotate, Reorder, Delete, Text, Whiteout, Highlight, Sign, Image/Stamp, Watermark, Metadata | Sama + simpan non-destruktif `<nama>-edited.pdf` langsung ke disk lewat raw binary IPC |
+| **Edit PDF** | Tombol **Edit PDF** per baris: Merge, Split/Extract, Rotate, Reorder, Delete, Text, Whiteout, Highlight, Sign, Image/Stamp, Watermark, Auto Page Numbers, Metadata | Sama + simpan non-destruktif `<nama>-edited.pdf` langsung ke disk lewat raw binary IPC |
+| **Produktivitas & Convert** | Target Max File Size (`200 KB` / `500 KB` / `1 MB` / custom), Batch Image Format Convert (`WebP`/`JPEG`/`PNG`), Re-compress tanpa drop ulang, Before/After Preview Slider, `Images ↔ PDF` Converter, & Paste Screenshot (`Ctrl+V`) | Sama, lengkap dengan dukungan binary search Target Size & konversi format di Rust native + Ghostscript |
 | **Output & Keamanan File** | Suffix `-compressed`, anti-bengkak (`Already optimized`), batch `.zip` | Non-destruktif (`-compressed`, `(1)`, `(2)`), baca langsung dari disk (`sourcePath`), tombol *Reveal* & *Open Output Folder* |
 
 ## Menjalankan di Local Dev

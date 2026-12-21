@@ -4,6 +4,8 @@ export type SupportedFileCategory = 'pdf' | 'docx' | 'pptx' | 'xlsx' | 'image';
 
 export type CompressionPreset = 'extreme' | 'balanced' | 'light';
 
+export type ImageOutputFormat = 'original' | 'webp' | 'jpeg' | 'png';
+
 export type QueueItemStatus = 'queued' | 'compressing' | 'done' | 'error';
 
 export type ThemeMode = 'dark' | 'light';
@@ -14,6 +16,10 @@ export interface CompressionOptions {
   customQuality?: number;
   /** Opt-in PDF page rasterization for maximum shrink (text becomes image). */
   rasterizePdf?: boolean;
+  /** Optional target maximum output size in KB (e.g., 200, 500, 1024). */
+  targetSizeKb?: number;
+  /** Optional output format conversion for standalone images. */
+  imageOutputFormat?: ImageOutputFormat;
 }
 
 export interface PresetConfig {
@@ -65,6 +71,8 @@ export interface QueueFileItem {
   status: QueueItemStatus;
   error?: string;
   retryCount: number;
+  /** Settings signature used when this item was last compressed (for Re-compress detection). */
+  compressedSettingsKey?: string;
   /** Web runtime source file reference. */
   file?: File;
   /** Web runtime compressed output blob. */

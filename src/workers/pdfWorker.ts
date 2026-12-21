@@ -395,6 +395,7 @@ class WorkerFilterFactory {
 async function compressPdfByRasterizing(
   inputBuffer: ArrayBuffer,
   options: CompressionOptions,
+  overrideParams?: { dpi: number; quality: number },
 ): Promise<Uint8Array> {
   assertOffscreenCanvasSupport();
 
@@ -420,9 +421,9 @@ async function compressPdfByRasterizing(
 
   try {
     const outPdf = await PDFDocument.create();
-    const dpi = resolveRasterizeDpi(options.preset);
+    const dpi = overrideParams?.dpi ?? resolveRasterizeDpi(options.preset);
     const scale = dpi / 72;
-    const quality = resolveQuality(options);
+    const quality = overrideParams?.quality ?? resolveQuality(options);
     const totalPages = srcPdf.numPages;
 
     for (let pageNum = 1; pageNum <= totalPages; pageNum += 1) {
@@ -490,10 +491,42 @@ workerScope.onmessage = async (event: MessageEvent<WorkerCompressRequest>) => {
 
   try {
     const originalSize = buffer.byteLength;
+    const targetBytes =
+      typeof options.targetSizeKb === 'number' && options.targetSizeKb > 0
+        ? Math.max(10, options.targetSizeKb) * 1024
+        : null;
 
-    const outputBytes = options.rasterizePdf
+    let outputBytes = options.rasterizePdf
       ? await compressPdfByRasterizing(buffer, options)
       : await compressPdfPreservingText(buffer, options);
+
+    // Target Size Mode refinement: progressively tighten rasterized DPI/quality if needed.
+    if (targetBytes !== null && outputBytes.byteLength > targetBytes) {
+      const passes = [
+        { dpi: 132, quality: 0.68 },
+        { dpi: 104, quality: 0.5 },
+        { dpi: 84, quality: 0.38 },
+        { dpi: 72, quality: 0.28 },
+      ];
+
+      for (const pass of passes) {
+        try {
+          const candidate = await compressPdfByRasterizing(
+            buffer,
+            options,
+            pass,
+          );
+          if (candidate.byteLength < outputBytes.byteLength) {
+            outputBytes = candidate;
+          }
+          if (outputBytes.byteLength <= targetBytes) {
+            break;
+          }
+        } catch {
+          break;
+        }
+      }
+    }
 
     const outputBuffer = outputBytes.buffer.slice(
       outputBytes.byteOffset,

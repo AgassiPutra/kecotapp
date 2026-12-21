@@ -3,26 +3,62 @@ import { ChevronDown, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
   COMPRESSION_PRESETS,
   type CompressionPreset,
+  type ImageOutputFormat,
 } from '../types/compression';
 import { useCompressorStore } from '../store/useCompressorStore';
 
 const PRESET_ORDER: CompressionPreset[] = ['extreme', 'balanced', 'light'];
 
+const TARGET_SIZE_PRESETS: Array<{ label: string; kb: number | null }> = [
+  { label: 'Off', kb: null },
+  { label: '200 KB', kb: 200 },
+  { label: '500 KB', kb: 500 },
+  { label: '1 MB', kb: 1024 },
+];
+
+const IMAGE_FORMAT_OPTIONS: Array<{ id: ImageOutputFormat; label: string }> = [
+  { id: 'original', label: 'Keep original' },
+  { id: 'webp', label: 'WebP (Smallest)' },
+  { id: 'jpeg', label: 'JPEG' },
+  { id: 'png', label: 'PNG' },
+];
+
 export function PresetSelector() {
   const preset = useCompressorStore((state) => state.preset);
   const customQuality = useCompressorStore((state) => state.customQuality);
   const rasterizePdf = useCompressorStore((state) => state.rasterizePdf);
+  const targetSizeKb = useCompressorStore((state) => state.targetSizeKb);
+  const imageOutputFormat = useCompressorStore(
+    (state) => state.imageOutputFormat,
+  );
   const isCompressing = useCompressorStore((state) => state.isCompressing);
   const setPreset = useCompressorStore((state) => state.setPreset);
   const setCustomQuality = useCompressorStore((state) => state.setCustomQuality);
   const setRasterizePdf = useCompressorStore((state) => state.setRasterizePdf);
+  const setTargetSizeKb = useCompressorStore((state) => state.setTargetSizeKb);
+  const setImageOutputFormat = useCompressorStore(
+    (state) => state.setImageOutputFormat,
+  );
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const activeConfig = COMPRESSION_PRESETS[preset];
   const effectiveQuality = customQuality ?? activeConfig.defaultImageQuality;
   const isCustomActive = customQuality !== null;
-  const hasAdvancedOverrides = isCustomActive || rasterizePdf;
+  const activeBadgeParts: string[] = [];
+  if (isCustomActive) activeBadgeParts.push(`${customQuality}%`);
+  if (targetSizeKb !== null) {
+    activeBadgeParts.push(
+      targetSizeKb >= 1024
+        ? `≤${(targetSizeKb / 1024).toFixed(targetSizeKb % 1024 === 0 ? 0 : 1)}MB`
+        : `≤${targetSizeKb}KB`,
+    );
+  }
+  if (imageOutputFormat !== 'original') {
+    activeBadgeParts.push(imageOutputFormat.toUpperCase());
+  }
+  if (rasterizePdf) activeBadgeParts.push('Raster');
+  const hasAdvancedOverrides = activeBadgeParts.length > 0;
 
   return (
     <section
@@ -49,11 +85,7 @@ export function PresetSelector() {
           <span>Advanced</span>
           {hasAdvancedOverrides && (
             <span className="rounded bg-[#3B82F6]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#3B82F6] tabular-nums">
-              {isCustomActive && rasterizePdf
-                ? `${customQuality}% • Raster`
-                : isCustomActive
-                  ? `${customQuality}%`
-                  : 'Raster'}
+              {activeBadgeParts.join(' • ')}
             </span>
           )}
           <ChevronDown
@@ -164,6 +196,99 @@ export function PresetSelector() {
             Applies to standalone images and embedded media inside PDF, DOCX, PPTX,
             and XLSX files.
           </p>
+
+          {/* Target Size Mode */}
+          <div className="mt-3 border-t border-slate-200/80 pt-3 dark:border-[#232832]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="block text-xs font-medium text-slate-700 dark:text-[#F3F4F6]">
+                  Target Max File Size
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-[#9CA3AF]">
+                  Auto-tunes quality &amp; resolution to stay under strict upload
+                  limits.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {TARGET_SIZE_PRESETS.map((opt) => {
+                  const selected = targetSizeKb === opt.kb;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      disabled={isCompressing}
+                      onClick={() => setTargetSizeKb(opt.kb)}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                        selected
+                          ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-[#3B82F6]'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-[#232832] dark:bg-[#14171D] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={20}
+                    max={50000}
+                    placeholder="Custom"
+                    disabled={isCompressing}
+                    value={targetSizeKb ?? ''}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setTargetSizeKb(
+                        e.target.value === '' || !Number.isFinite(val) || val <= 0
+                          ? null
+                          : Math.min(50000, Math.round(val)),
+                      );
+                    }}
+                    aria-label="Custom target size in KB"
+                    className="w-20 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-800 tabular-nums focus:border-[#3B82F6] focus:outline-none disabled:opacity-50 dark:border-[#232832] dark:bg-[#14171D] dark:text-[#F3F4F6]"
+                  />
+                  <span className="text-[11px] text-slate-500 dark:text-[#9CA3AF]">
+                    KB
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Batch Image Output Format */}
+          <div className="mt-3 border-t border-slate-200/80 pt-3 dark:border-[#232832]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="block text-xs font-medium text-slate-700 dark:text-[#F3F4F6]">
+                  Image Output Format
+                </span>
+                <p className="text-[11px] text-slate-500 dark:text-[#9CA3AF]">
+                  Convert standalone images in batch (e.g. PNG/JPG → WebP for
+                  extra savings).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {IMAGE_FORMAT_OPTIONS.map((opt) => {
+                  const selected = imageOutputFormat === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={isCompressing}
+                      onClick={() => setImageOutputFormat(opt.id)}
+                      className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                        selected
+                          ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-[#3B82F6]'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-[#232832] dark:bg-[#14171D] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
 
           {/* Opt-in PDF Rasterize Toggle */}
           <div className="mt-3 flex items-start justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-[#232832]">

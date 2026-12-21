@@ -37,6 +37,7 @@ import type {
   PdfAnnotation,
   PdfEditorTool,
   PdfMetadataSettings,
+  PdfPageNumberSettings,
   PdfSourceDocument,
   PdfWatermarkSettings,
 } from '../../types/pdfEditor';
@@ -61,6 +62,15 @@ const DEFAULT_WATERMARK: PdfWatermarkSettings = {
   opacity: 0.2,
   fontSize: 48,
   color: '#64748B',
+};
+
+const DEFAULT_PAGE_NUMBERS: PdfPageNumberSettings = {
+  enabled: false,
+  format: 'n-of-total',
+  position: 'bottom-center',
+  startFromPage: 1,
+  fontSize: 10,
+  color: '#475569',
 };
 
 const DEFAULT_METADATA: PdfMetadataSettings = {
@@ -98,6 +108,8 @@ export function PdfEditorModal({
   >(null);
   const [watermark, setWatermark] =
     useState<PdfWatermarkSettings>(DEFAULT_WATERMARK);
+  const [pageNumbers, setPageNumbers] =
+    useState<PdfPageNumberSettings>(DEFAULT_PAGE_NUMBERS);
   const [metadata, setMetadata] =
     useState<PdfMetadataSettings>(DEFAULT_METADATA);
 
@@ -204,7 +216,9 @@ export function PdfEditorModal({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose, selectedAnnotationId, showSignatureModal]);
 
-  const activePage = pages.find((p) => p.id === activePageId) ?? pages[0] ?? null;
+  const activePageIndex = pages.findIndex((p) => p.id === activePageId);
+  const resolvedPageIdx = activePageIndex >= 0 ? activePageIndex : 0;
+  const activePage = pages[resolvedPageIdx] ?? null;
   const activeProxy = activePage
     ? (proxiesRef.current.get(activePage.sourceId) ?? null)
     : null;
@@ -445,6 +459,7 @@ export function PdfEditorModal({
         pages: targetPages,
         annotations,
         watermark,
+        pageNumbers,
         metadata,
       });
 
@@ -687,12 +702,15 @@ export function PdfEditorModal({
 
           <PdfPageCanvas
             page={activePage}
+            pageOrderNumber={resolvedPageIdx + 1}
+            totalPages={pages.length}
             proxy={activeProxy}
             zoom={zoom}
             activeTool={activeTool}
             annotations={activePageAnnotations}
             selectedAnnotationId={selectedAnnotationId}
             watermark={watermark}
+            pageNumbers={pageNumbers}
             onSelectAnnotation={setSelectedAnnotationId}
             onPlaceToolAt={handlePlaceToolAt}
             onUpdateAnnotation={handleUpdateAnnotation}
@@ -701,11 +719,15 @@ export function PdfEditorModal({
           <InspectorPanel
             selectedAnnotation={selectedAnnotation}
             watermark={watermark}
+            pageNumbers={pageNumbers}
             metadata={metadata}
             onUpdateAnnotation={handleUpdateAnnotation}
             onDeleteAnnotation={handleDeleteAnnotation}
             onUpdateWatermark={(patch) =>
               setWatermark((prev) => ({ ...prev, ...patch }))
+            }
+            onUpdatePageNumbers={(patch) =>
+              setPageNumbers((prev) => ({ ...prev, ...patch }))
             }
             onUpdateMetadata={(patch) =>
               setMetadata((prev) => ({ ...prev, ...patch }))

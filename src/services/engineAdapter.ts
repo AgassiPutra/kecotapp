@@ -95,6 +95,31 @@ export async function loadPdfBytesForEditor(
   throw new Error(`Unable to read PDF bytes for "${item.name}".`);
 }
 
+export async function loadFileBytesForPreview(
+  item: QueueFileItem,
+  variant: 'original' | 'compressed',
+): Promise<Uint8Array> {
+  if (variant === 'original') {
+    if (item.file) {
+      return new Uint8Array(await item.file.arrayBuffer());
+    }
+    if (isDesktop() && item.sourcePath) {
+      return readNativePdfBytes(item.sourcePath);
+    }
+  } else {
+    if (item.outputBlob) {
+      return new Uint8Array(await item.outputBlob.arrayBuffer());
+    }
+    if (isDesktop() && item.outputPath) {
+      return readNativePdfBytes(item.outputPath);
+    }
+    if (item.file) {
+      return new Uint8Array(await item.file.arrayBuffer());
+    }
+  }
+  throw new Error(`Unable to read ${variant} file data for "${item.name}".`);
+}
+
 export async function saveEditedPdfOutput(
   sourceItem: QueueFileItem,
   pdfBytes: Uint8Array,

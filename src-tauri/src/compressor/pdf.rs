@@ -133,14 +133,24 @@ fn build_ghostscript_args(
     options: &CompressionOptions,
     output_path: &Path,
     input_path: &Path,
+    override_pass: Option<(&str, u32, u8)>,
 ) -> Vec<String> {
-    let (pdf_settings, default_dpi) = match options.preset.as_str() {
-        "extreme" => ("/screen", 96u32),
-        "light" => ("/printer", 220u32),
-        _ => ("/ebook", 150u32),
+    let (pdf_settings, default_dpi, quality, force_downsample) = match override_pass {
+        Some((settings, dpi, q)) => (settings, dpi, q, true),
+        None => {
+            let (s, d) = match options.preset.as_str() {
+                "extreme" => ("/screen", 96u32),
+                "light" => ("/printer", 220u32),
+                _ => ("/ebook", 150u32),
+            };
+            (
+                s,
+                d,
+                resolve_quality(options),
+                options.custom_quality.is_some() || options.rasterize_pdf,
+            )
+        }
     };
-
-    let quality = resolve_quality(options);
 
     let mut args = vec![
         "-sDEVICE=pdfwrite".to_string(),
@@ -155,9 +165,7 @@ fn build_ghostscript_args(
         "-dSubsetFonts=true".to_string(),
     ];
 
-    // Apply explicit image downsampling and JPEG quality when custom quality is set
-    // or rasterize_pdf is opted in.
-    if options.custom_quality.is_some() || options.rasterize_pdf {
+    if force_downsample {
         args.push("-dDownsampleColorImages=true".to_string());
         args.push("-dDownsampleGrayImages=true".to_string());
         args.push("-dColorImageDownsampleType=/Bicubic".to_string());
@@ -172,6 +180,78 @@ fn build_ghostscript_args(
     args.push(format!("-sOutputFile={}", output_path.to_string_lossy()));
     args.push(input_path.to_string_lossy().to_string());
     args
+}
+
+fn run_ghostscript_pass(
+    app: &AppHandle,
+    task_id: &str,
+    gs_exe: &Path,
+    args: &[String],
+    stage_label: &str,
+    progress_start: u8,
+    progress_cap: u8,
+    handle: &TaskHandle,
+) -> Result<(), CompressionError> {
+    let mut cmd = Command::new(gs_exe);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+
+    let mut child = cmd.spawn().map_err(|e| {
+        CompressionError::Processing(format!(
+            "Failed to launch Ghostscript ({}): {e}",
+            gs_exe.display()
+        ))
+    })?;
+
+    handle.set_child_pid(Some(child.id()));
+
+    let mut simulated_progress = progress_start;
+    let status = loop {
+        if handle.is_cancelled() {
+            let _ = child.kill();
+            let _ = child.wait();
+            handle.set_child_pid(None);
+            return Err(CompressionError::Cancelled);
+        }
+
+        match child.try_wait()? {
+            Some(exit_status) => {
+                handle.set_child_pid(None);
+                break exit_status;
+            }
+            None => {
+                if simulated_progress < progress_cap {
+                    simulated_progress = (simulated_progress + 3).min(progress_cap);
+                    emit_progress(app, task_id, simulated_progress, stage_label);
+                }
+                thread::sleep(Duration::from_millis(80));
+            }
+        }
+    };
+
+    if !status.success() {
+        let mut stderr_text = String::new();
+        if let Some(mut stderr) = child.stderr.take() {
+            use std::io::Read;
+            let _ = stderr.read_to_string(&mut stderr_text);
+        }
+        let detail = stderr_text.trim();
+        return Err(CompressionError::Processing(if detail.is_empty() {
+            format!("Ghostscript exited with status {status}")
+        } else {
+            format!("Ghostscript error: {detail}")
+        }));
+    }
+
+    Ok(())
 }
 
 pub fn compress_pdf_file(
@@ -194,69 +274,61 @@ pub fn compress_pdf_file(
 
     emit_progress(app, task_id, 12, "Launching Ghostscript");
 
-    let args = build_ghostscript_args(options, temp_guard.path(), source_path);
+    let args = build_ghostscript_args(options, temp_guard.path(), source_path, None);
+    run_ghostscript_pass(
+        app,
+        task_id,
+        &gs.executable,
+        &args,
+        "Optimizing PDF natively",
+        18,
+        70,
+        handle,
+    )?;
 
-    let mut cmd = Command::new(&gs.executable);
-    cmd.args(&args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped());
+    let mut compressed_size = fs::metadata(temp_guard.path())?.len();
 
-    // Prevent CMD console window flicker on Windows.
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
+    // Progressive refinement when Target Size Mode is enabled and output still exceeds target.
+    if let Some(target_kb) = options.target_size_kb {
+        let target_bytes = target_kb.max(10) * 1024;
+        if compressed_size > target_bytes {
+            let refinement_passes = [
+                ("/screen", 96u32, 60u8, 78u8),
+                ("/screen", 72u32, 40u8, 92u8),
+            ];
 
-    let mut child = cmd.spawn().map_err(|e| {
-        CompressionError::Processing(format!(
-            "Failed to launch Ghostscript ({}): {e}",
-            gs.executable.display()
-        ))
-    })?;
-
-    handle.set_child_pid(Some(child.id()));
-
-    let mut simulated_progress: u8 = 18;
-    let status = loop {
-        if handle.is_cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
-            handle.set_child_pid(None);
-            return Err(CompressionError::Cancelled);
-        }
-
-        match child.try_wait()? {
-            Some(exit_status) => {
-                handle.set_child_pid(None);
-                break exit_status;
-            }
-            None => {
-                if simulated_progress < 88 {
-                    simulated_progress = (simulated_progress + 4).min(88);
-                    emit_progress(app, task_id, simulated_progress, "Optimizing PDF natively");
+            for (settings, dpi, quality, cap) in refinement_passes {
+                if handle.is_cancelled() {
+                    return Err(CompressionError::Cancelled);
                 }
-                thread::sleep(Duration::from_millis(80));
+                let retry_args = build_ghostscript_args(
+                    options,
+                    temp_guard.path(),
+                    source_path,
+                    Some((settings, dpi, quality)),
+                );
+                let label = format!("Fitting PDF under {target_kb} KB ({dpi} DPI)");
+                if run_ghostscript_pass(
+                    app,
+                    task_id,
+                    &gs.executable,
+                    &retry_args,
+                    &label,
+                    cap.saturating_sub(10),
+                    cap,
+                    handle,
+                )
+                .is_ok()
+                {
+                    compressed_size = fs::metadata(temp_guard.path())?.len();
+                    if compressed_size <= target_bytes {
+                        break;
+                    }
+                }
             }
         }
-    };
-
-    if !status.success() {
-        let mut stderr_text = String::new();
-        if let Some(mut stderr) = child.stderr.take() {
-            use std::io::Read;
-            let _ = stderr.read_to_string(&mut stderr_text);
-        }
-        let detail = stderr_text.trim();
-        return Err(CompressionError::Processing(if detail.is_empty() {
-            format!("Ghostscript exited with status {status}")
-        } else {
-            format!("Ghostscript error: {detail}")
-        }));
     }
 
-    let compressed_size = fs::metadata(temp_guard.path())?.len();
     let source_name = source_path
         .file_name()
         .and_then(|n| n.to_str())

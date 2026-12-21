@@ -77,6 +77,18 @@ export interface PdfWatermarkSettings {
   color: string;
 }
 
+export type PageNumberFormat = 'n-of-total' | 'page-n-of-total' | 'n-only';
+export type PageNumberPosition = 'bottom-left' | 'bottom-center' | 'bottom-right';
+
+export interface PdfPageNumberSettings {
+  enabled: boolean;
+  format: PageNumberFormat;
+  position: PageNumberPosition;
+  startFromPage: number;
+  fontSize: number;
+  color: string;
+}
+
 export interface PdfMetadataSettings {
   title: string;
   author: string;

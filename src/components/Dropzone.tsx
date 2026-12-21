@@ -274,7 +274,8 @@ export function Dropzone({
 
         <div className="mt-5 inline-flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
           <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
-          Zero uploads • Originals are never overwritten
+          Zero uploads • Originals never overwritten • Press Ctrl+V to paste
+          screenshots
         </div>
       </div>
     </>

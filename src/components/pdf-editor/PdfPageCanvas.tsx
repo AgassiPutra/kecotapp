@@ -6,22 +6,29 @@ import {
   type PointerEvent,
 } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
-import { renderPdfPageToCanvas } from '../../services/pdfEditorService';
+import {
+  formatPageNumberLabel,
+  renderPdfPageToCanvas,
+} from '../../services/pdfEditorService';
 import type {
   EditorPageItem,
   PdfAnnotation,
   PdfEditorTool,
+  PdfPageNumberSettings,
   PdfWatermarkSettings,
 } from '../../types/pdfEditor';
 
 interface PdfPageCanvasProps {
   page: EditorPageItem | null;
+  pageOrderNumber: number;
+  totalPages: number;
   proxy: PDFDocumentProxy | null;
   zoom: number;
   activeTool: PdfEditorTool;
   annotations: PdfAnnotation[];
   selectedAnnotationId: string | null;
   watermark: PdfWatermarkSettings;
+  pageNumbers: PdfPageNumberSettings;
   onSelectAnnotation: (id: string | null) => void;
   onPlaceToolAt: (xPct: number, yPct: number) => void;
   onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
@@ -40,12 +47,15 @@ interface DragInteraction {
 
 export function PdfPageCanvas({
   page,
+  pageOrderNumber,
+  totalPages,
   proxy,
   zoom,
   activeTool,
   annotations,
   selectedAnnotationId,
   watermark,
+  pageNumbers,
   onSelectAnnotation,
   onPlaceToolAt,
   onUpdateAnnotation,
@@ -205,6 +215,34 @@ export function PdfPageCanvas({
             </span>
           </div>
         )}
+
+        {/* Auto Page Number live preview */}
+        {pageNumbers.enabled &&
+          pageOrderNumber >= Math.max(1, pageNumbers.startFromPage) && (
+            <div
+              className={`pointer-events-none absolute inset-x-0 bottom-[2.2%] flex px-[5%] ${
+                pageNumbers.position === 'bottom-left'
+                  ? 'justify-start'
+                  : pageNumbers.position === 'bottom-right'
+                    ? 'justify-end'
+                    : 'justify-center'
+              }`}
+            >
+              <span
+                style={{
+                  color: pageNumbers.color,
+                  fontSize: `${Math.max(8, (pageNumbers.fontSize / 792) * canvasSize.height)}px`,
+                }}
+                className="tabular-nums"
+              >
+                {formatPageNumberLabel(
+                  pageOrderNumber,
+                  totalPages,
+                  pageNumbers.format,
+                )}
+              </span>
+            </div>
+          )}
 
         {/* Annotations overlay */}
         {annotations.map((ann) => {

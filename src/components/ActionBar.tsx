@@ -1,8 +1,10 @@
 import {
   Archive,
+  ArrowLeftRight,
   FolderOpen,
   Loader2,
   Play,
+  RefreshCw,
   Square,
   Trash2,
 } from 'lucide-react';
@@ -14,26 +16,33 @@ interface ActionBarProps {
   files: QueueFileItem[];
   totalSavedBytes: number;
   isCompressing: boolean;
+  settingsChangedSinceLastRun: boolean;
   onCompressAll: () => void;
+  onRecompressAll: () => void;
   onCancelCompression: () => void;
   onSaveAll: () => void;
   onClearQueue: () => void;
+  onOpenConvertImagesToPdf: () => void;
 }
 
 export function ActionBar({
   files,
   totalSavedBytes,
   isCompressing,
+  settingsChangedSinceLastRun,
   onCompressAll,
+  onRecompressAll,
   onCancelCompression,
   onSaveAll,
   onClearQueue,
+  onOpenConvertImagesToPdf,
 }: ActionBarProps) {
   if (files.length === 0) return null;
 
   const desktopMode = isDesktop();
   const totalCount = files.length;
   const doneFiles = files.filter((file) => file.status === 'done');
+  const imageCount = files.filter((file) => file.category === 'image').length;
   const pendingFiles = files.filter(
     (file) => file.status === 'queued' || file.status === 'error',
   );
@@ -106,6 +115,18 @@ export function ActionBar({
             </>
           ) : (
             <>
+              {imageCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenConvertImagesToPdf}
+                  title="Combine queued images into a single PDF"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:border-[#3B82F6]/45 hover:bg-[#3B82F6]/8 hover:text-[#3B82F6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] dark:border-[#232832] dark:bg-[#0B0D10] dark:text-[#9CA3AF] dark:hover:border-[#3B82F6]/50 dark:hover:text-[#60A5FA]"
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Images → PDF</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={onClearQueue}
@@ -116,23 +137,39 @@ export function ActionBar({
               </button>
 
               {allDone ? (
-                <button
-                  type="button"
-                  onClick={onSaveAll}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#10B981]"
-                >
-                  {desktopMode ? (
-                    <>
-                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                      Open Output Folder
-                    </>
-                  ) : (
-                    <>
-                      <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-                      Download All (.zip)
-                    </>
-                  )}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={onRecompressAll}
+                    title="Re-run compression on all files using the current preset & settings"
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] ${
+                      settingsChangedSinceLastRun
+                        ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-[#3B82F6] hover:bg-[#3B82F6]/25'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-[#232832] dark:bg-[#0B0D10] dark:text-[#9CA3AF] dark:hover:bg-[#1B2028] dark:hover:text-[#F3F4F6]'
+                    }`}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Re-compress
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onSaveAll}
+                    className="inline-flex items-center gap-2 rounded-lg bg-[#10B981] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#10B981]"
+                  >
+                    {desktopMode ? (
+                      <>
+                        <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open Output Folder
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                        Download All (.zip)
+                      </>
+                    )}
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"

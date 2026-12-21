@@ -8,6 +8,10 @@ pub struct CompressionOptions {
     pub custom_quality: Option<u8>,
     #[serde(default)]
     pub rasterize_pdf: bool,
+    #[serde(default)]
+    pub target_size_kb: Option<u64>,
+    #[serde(default)]
+    pub image_output_format: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

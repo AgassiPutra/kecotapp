@@ -3,11 +3,15 @@ import type {
   CompressionOptions,
   CompressionProgressEvent,
   CompressionResult,
+  ImageOutputFormat,
   QueueFileItem,
   SaveAllResult,
   SupportedFileCategory,
 } from '../types/compression';
-import { triggerBrowserDownload } from '../utils/fileUtils';
+import {
+  getSuffixedFileName,
+  triggerBrowserDownload,
+} from '../utils/fileUtils';
 import {
   computeScaledDimensions,
   normalizeRasterMime,
@@ -21,6 +25,30 @@ import type {
 
 function createAbortError(): DOMException {
   return new DOMException('Compression cancelled', 'AbortError');
+}
+
+function resolveOutputNameForOptions(
+  item: QueueFileItem,
+  options: CompressionOptions,
+): string {
+  if (
+    item.category !== 'image' ||
+    !options.imageOutputFormat ||
+    options.imageOutputFormat === 'original'
+  ) {
+    return item.outputName;
+  }
+
+  const extMap: Record<Exclude<ImageOutputFormat, 'original'>, string> = {
+    webp: 'webp',
+    jpeg: 'jpg',
+    png: 'png',
+  };
+  return getSuffixedFileName(
+    item.name,
+    'compressed',
+    extMap[options.imageOutputFormat],
+  );
 }
 
 function createWorkerForCategory(category: SupportedFileCategory): Worker {
@@ -240,9 +268,15 @@ export const webEngine: CompressionEngine = {
         }
 
         if (message.type === 'result') {
+          const resolvedOutputName = resolveOutputNameForOptions(item, options);
+          const formatConverted =
+            item.category === 'image' &&
+            Boolean(options.imageOutputFormat) &&
+            options.imageOutputFormat !== 'original';
+
           if (
             message.alreadyOptimized ||
-            message.compressedSize >= item.originalSize ||
+            (!formatConverted && message.compressedSize >= item.originalSize) ||
             message.buffer.byteLength === 0
           ) {
             finishResolve({
@@ -263,7 +297,7 @@ export const webEngine: CompressionEngine = {
           finishResolve({
             kind: 'ok',
             result: {
-              outputName: item.outputName,
+              outputName: resolvedOutputName,
               compressedSize: outputBlob.size,
               outputBlob,
             },

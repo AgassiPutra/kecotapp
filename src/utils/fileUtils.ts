@@ -35,15 +35,22 @@ export function detectFileCategory(
 export function getSuffixedFileName(
   originalName: string,
   suffix: string,
+  overrideExtension?: string,
 ): string {
   const lastDot = originalName.lastIndexOf('.');
+  const cleanExt = overrideExtension
+    ? `.${overrideExtension.replace(/^\./, '').toLowerCase()}`
+    : null;
+
   if (lastDot <= 0) {
-    return `${originalName}-${suffix}`;
+    return cleanExt
+      ? `${originalName}-${suffix}${cleanExt}`
+      : `${originalName}-${suffix}`;
   }
   const baseName = originalName.slice(0, lastDot);
-  const ext = originalName.slice(lastDot);
+  const ext = cleanExt ?? originalName.slice(lastDot);
   if (baseName.endsWith(`-${suffix}`)) {
-    return originalName;
+    return `${baseName}${ext}`;
   }
   return `${baseName}-${suffix}${ext}`;
 }

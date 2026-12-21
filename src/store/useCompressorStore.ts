@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   CompressionPreset,
+  ImageOutputFormat,
   NativeFileEntry,
   QueueFileItem,
   ThemeMode,
@@ -39,6 +40,8 @@ interface CompressorState {
   preset: CompressionPreset;
   customQuality: number | null;
   rasterizePdf: boolean;
+  targetSizeKb: number | null;
+  imageOutputFormat: ImageOutputFormat;
   theme: ThemeMode;
   isCompressing: boolean;
   totalSavedBytes: number;
@@ -51,10 +54,13 @@ interface CompressorState {
   setPreset: (preset: CompressionPreset) => void;
   setCustomQuality: (quality: number | null) => void;
   setRasterizePdf: (enabled: boolean) => void;
+  setTargetSizeKb: (kb: number | null) => void;
+  setImageOutputFormat: (format: ImageOutputFormat) => void;
   toggleTheme: () => void;
   setTheme: (theme: ThemeMode) => void;
   updateFile: (id: string, patch: Partial<QueueFileItem>) => void;
   prepareRetry: (id: string) => void;
+  resetAllForRecompress: () => void;
   setIsCompressing: (active: boolean) => void;
 }
 
@@ -76,6 +82,8 @@ export const useCompressorStore = create<CompressorState>((set) => ({
   preset: 'balanced',
   customQuality: null,
   rasterizePdf: false,
+  targetSizeKb: null,
+  imageOutputFormat: 'original',
   theme: loadInitialTheme(),
   isCompressing: false,
   totalSavedBytes: 0,
@@ -170,6 +178,10 @@ export const useCompressorStore = create<CompressorState>((set) => ({
 
   setRasterizePdf: (rasterizePdf) => set({ rasterizePdf }),
 
+  setTargetSizeKb: (targetSizeKb) => set({ targetSizeKb }),
+
+  setImageOutputFormat: (imageOutputFormat) => set({ imageOutputFormat }),
+
   toggleTheme: () =>
     set((state) => {
       const nextTheme: ThemeMode = state.theme === 'dark' ? 'light' : 'dark';
@@ -210,6 +222,25 @@ export const useCompressorStore = create<CompressorState>((set) => ({
       return {
         files: nextFiles,
         totalSavedBytes: computeTotalSavedBytes(nextFiles),
+      };
+    }),
+
+  resetAllForRecompress: () =>
+    set((state) => {
+      const nextFiles = state.files.map((item) => ({
+        ...item,
+        status: 'queued' as const,
+        progress: 0,
+        stage: undefined,
+        error: undefined,
+        compressedSize: undefined,
+        outputBlob: undefined,
+        outputPath: undefined,
+        compressedSettingsKey: undefined,
+      }));
+      return {
+        files: nextFiles,
+        totalSavedBytes: 0,
       };
     }),
 

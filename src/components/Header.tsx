@@ -1,4 +1,12 @@
-import { Cpu, Download, Globe, Layers, Moon, Sun } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  Cpu,
+  Download,
+  Globe,
+  Layers,
+  Moon,
+  Sun,
+} from 'lucide-react';
 import { getEnvironmentBadgeLabel, isDesktop } from '../services/engineAdapter';
 import { useCompressorStore } from '../store/useCompressorStore';
 
@@ -6,7 +14,11 @@ const DESKTOP_RELEASES_URL =
   import.meta.env.VITE_DESKTOP_RELEASES_URL ||
   'https://github.com/AgassiPutra/kecotapp/releases/latest';
 
-export function Header() {
+interface HeaderProps {
+  onOpenConvertTools: () => void;
+}
+
+export function Header({ onOpenConvertTools }: HeaderProps) {
   const theme = useCompressorStore((state) => state.theme);
   const toggleTheme = useCompressorStore((state) => state.toggleTheme);
 
@@ -35,8 +47,19 @@ export function Header() {
           </span>
         </div>
 
-        {/* Right: Desktop CTA (Web only) + Theme Toggle */}
+        {/* Right: Convert Tools + Desktop CTA (Web only) + Theme Toggle */}
         <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenConvertTools}
+            title="Convert Images to PDF or PDF pages to Images"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-[#3B82F6]/45 hover:bg-[#3B82F6]/8 hover:text-[#3B82F6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] dark:border-[#232832] dark:bg-[#0B0D10]/70 dark:text-[#9CA3AF] dark:hover:border-[#3B82F6]/50 dark:hover:bg-[#1B2028] dark:hover:text-[#60A5FA]"
+          >
+            <ArrowLeftRight className="h-3.5 w-3.5 text-[#3B82F6]" aria-hidden="true" />
+            <span className="hidden sm:inline">Images ↔ PDF</span>
+            <span className="sm:hidden">Convert</span>
+          </button>
+
           {!desktopMode && (
             <a
               href={DESKTOP_RELEASES_URL}

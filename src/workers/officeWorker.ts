@@ -46,8 +46,18 @@ workerScope.onmessage = async (event: MessageEvent<WorkerCompressRequest>) => {
       return normalizeRasterMime(path) !== null;
     });
 
-    const maxEdge = resolveOfficeMediaMaxEdge(options.preset);
-    const quality = resolveQuality(options);
+    const targetBytes =
+      typeof options.targetSizeKb === 'number' && options.targetSizeKb > 0
+        ? Math.max(10, options.targetSizeKb) * 1024
+        : null;
+    const aggressiveTarget = targetBytes !== null && originalSize > targetBytes;
+
+    const maxEdge = aggressiveTarget
+      ? Math.min(resolveOfficeMediaMaxEdge(options.preset), 1024)
+      : resolveOfficeMediaMaxEdge(options.preset);
+    const quality = aggressiveTarget
+      ? Math.min(resolveQuality(options), 0.45)
+      : resolveQuality(options);
 
     let replacedCount = 0;
 
@@ -101,7 +111,8 @@ workerScope.onmessage = async (event: MessageEvent<WorkerCompressRequest>) => {
       }
     }
 
-    const deflateLevel = options.preset === 'extreme' ? 9 : 6;
+    const deflateLevel =
+      options.preset === 'extreme' || aggressiveTarget ? 9 : 6;
     post({
       type: 'progress',
       progress: 85,

@@ -1,4 +1,12 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Loader2 } from 'lucide-react';
 import {
   ActionBar,
@@ -27,9 +35,28 @@ import { formatBytes } from './utils/fileUtils';
 const PdfEditorModal = lazy(
   () => import('./components/pdf-editor/PdfEditorModal'),
 );
+const PreviewModal = lazy(() => import('./components/PreviewModal'));
+const ConvertToolsModal = lazy(() => import('./components/ConvertToolsModal'));
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
+}
+
+function buildClipboardFileName(file: File): string {
+  if (file.name && file.name !== 'image.png' && file.name !== 'blob') {
+    return file.name;
+  }
+  const stamp = new Date()
+    .toISOString()
+    .replace(/[-:T]/g, '')
+    .slice(0, 14);
+  const ext =
+    file.type === 'image/jpeg'
+      ? 'jpg'
+      : file.type === 'image/webp'
+        ? 'webp'
+        : 'png';
+  return `clipboard-${stamp}.${ext}`;
 }
 
 export function App() {
@@ -37,6 +64,10 @@ export function App() {
   const preset = useCompressorStore((state) => state.preset);
   const customQuality = useCompressorStore((state) => state.customQuality);
   const rasterizePdf = useCompressorStore((state) => state.rasterizePdf);
+  const targetSizeKb = useCompressorStore((state) => state.targetSizeKb);
+  const imageOutputFormat = useCompressorStore(
+    (state) => state.imageOutputFormat,
+  );
   const theme = useCompressorStore((state) => state.theme);
   const isCompressing = useCompressorStore((state) => state.isCompressing);
   const totalSavedBytes = useCompressorStore((state) => state.totalSavedBytes);
@@ -46,13 +77,47 @@ export function App() {
   const clearQueue = useCompressorStore((state) => state.clearQueue);
   const updateFile = useCompressorStore((state) => state.updateFile);
   const prepareRetry = useCompressorStore((state) => state.prepareRetry);
+  const resetAllForRecompress = useCompressorStore(
+    (state) => state.resetAllForRecompress,
+  );
   const setIsCompressing = useCompressorStore((state) => state.setIsCompressing);
 
   const pushToast = useToastStore((state) => state.pushToast);
 
   const controllersRef = useRef<Map<string, AbortController>>(new Map());
   const batchCancelledRef = useRef(false);
+
   const [editingPdfId, setEditingPdfId] = useState<string | null>(null);
+  const [previewItemId, setPreviewItemId] = useState<string | null>(null);
+  const [convertModalTab, setConvertModalTab] = useState<
+    'images-to-pdf' | 'pdf-to-images' | null
+  >(null);
+
+  const buildOptions = useCallback((): CompressionOptions => {
+    return {
+      preset,
+      ...(customQuality !== null ? { customQuality } : {}),
+      rasterizePdf,
+      ...(targetSizeKb !== null ? { targetSizeKb } : {}),
+      ...(imageOutputFormat !== 'original' ? { imageOutputFormat } : {}),
+    };
+  }, [preset, customQuality, rasterizePdf, targetSizeKb, imageOutputFormat]);
+
+  const currentSettingsKey = useMemo(
+    () => JSON.stringify(buildOptions()),
+    [buildOptions],
+  );
+
+  const settingsChangedSinceLastRun = useMemo(
+    () =>
+      files.some(
+        (file) =>
+          file.status === 'done' &&
+          file.compressedSettingsKey !== undefined &&
+          file.compressedSettingsKey !== currentSettingsKey,
+      ),
+    [files, currentSettingsKey],
+  );
 
   // Sync theme state to <html> `.dark` class for Tailwind CSS v4 dark variant.
   useEffect(() => {
@@ -95,14 +160,6 @@ export function App() {
     };
   }, []);
 
-  const buildOptions = useCallback((): CompressionOptions => {
-    return {
-      preset,
-      ...(customQuality !== null ? { customQuality } : {}),
-      rasterizePdf,
-    };
-  }, [preset, customQuality, rasterizePdf]);
-
   const notifyRejectedFiles = useCallback(
     (rejectedNames: string[]) => {
       if (rejectedNames.length === 0) return;
@@ -137,10 +194,71 @@ export function App() {
     [addNativeFiles, notifyRejectedFiles],
   );
 
+  // Global Ctrl+V clipboard paste for screenshots & copied files.
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => {
+      if (isCompressing || editingPdfId || previewItemId || convertModalTab) {
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const items = Array.from(event.clipboardData?.items ?? []);
+      const pastedFiles: File[] = [];
+
+      for (const item of items) {
+        if (item.kind !== 'file') continue;
+        const rawFile = item.getAsFile();
+        if (!rawFile) continue;
+
+        const cleanName = buildClipboardFileName(rawFile);
+        const normalized =
+          cleanName === rawFile.name
+            ? rawFile
+            : new File([rawFile], cleanName, { type: rawFile.type });
+        pastedFiles.push(normalized);
+      }
+
+      if (pastedFiles.length === 0) return;
+
+      event.preventDefault();
+      const { addedCount, rejectedNames } = addFiles(pastedFiles);
+      notifyRejectedFiles(rejectedNames);
+
+      if (addedCount > 0) {
+        pushToast({
+          variant: 'info',
+          title: `Pasted ${addedCount} ${addedCount === 1 ? 'file' : 'files'} from clipboard`,
+          description: 'Ready to compress.',
+        });
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [
+    addFiles,
+    convertModalTab,
+    editingPdfId,
+    isCompressing,
+    notifyRejectedFiles,
+    previewItemId,
+    pushToast,
+  ]);
+
   const runSingleCompression = useCallback(
     async (
       targetId: string,
       options: CompressionOptions,
+      settingsKey: string,
     ): Promise<'done' | 'error' | 'aborted'> => {
       const currentItem = useCompressorStore
         .getState()
@@ -178,6 +296,7 @@ export function App() {
           compressedSize: result.compressedSize,
           outputBlob: result.outputBlob,
           outputPath: result.outputPath,
+          compressedSettingsKey: settingsKey,
           error: undefined,
         });
         return 'done';
@@ -227,6 +346,7 @@ export function App() {
     setIsCompressing(true);
 
     const options = buildOptions();
+    const settingsKey = JSON.stringify(options);
     let doneCount = 0;
     let errorCount = 0;
 
@@ -237,7 +357,11 @@ export function App() {
         prepareRetry(candidate.id);
       }
 
-      const outcome = await runSingleCompression(candidate.id, options);
+      const outcome = await runSingleCompression(
+        candidate.id,
+        options,
+        settingsKey,
+      );
       if (outcome === 'done') doneCount += 1;
       if (outcome === 'error') errorCount += 1;
     }
@@ -261,7 +385,7 @@ export function App() {
         description:
           savedBytes > 0
             ? `Total saved: ${formatBytes(savedBytes)}`
-            : 'All processed files are already well optimized.',
+            : 'All processed files are ready.',
       });
     } else if (doneCount > 0 && errorCount > 0) {
       pushToast({
@@ -283,6 +407,12 @@ export function App() {
     runSingleCompression,
     setIsCompressing,
   ]);
+
+  const handleRecompressAll = useCallback(() => {
+    if (useCompressorStore.getState().isCompressing) return;
+    resetAllForRecompress();
+    void handleCompressAll();
+  }, [handleCompressAll, resetAllForRecompress]);
 
   const handleCancelCompression = useCallback(() => {
     batchCancelledRef.current = true;
@@ -311,7 +441,12 @@ export function App() {
 
       batchCancelledRef.current = false;
       setIsCompressing(true);
-      const outcome = await runSingleCompression(id, buildOptions());
+      const options = buildOptions();
+      const outcome = await runSingleCompression(
+        id,
+        options,
+        JSON.stringify(options),
+      );
       setIsCompressing(false);
 
       if (outcome === 'done') {
@@ -333,7 +468,13 @@ export function App() {
         });
       }
     },
-    [buildOptions, prepareRetry, pushToast, runSingleCompression, setIsCompressing],
+    [
+      buildOptions,
+      prepareRetry,
+      pushToast,
+      runSingleCompression,
+      setIsCompressing,
+    ],
   );
 
   const handleSaveSingle = useCallback(
@@ -378,6 +519,7 @@ export function App() {
   const handleClearQueue = useCallback(() => {
     handleCancelCompression();
     setEditingPdfId(null);
+    setPreviewItemId(null);
     clearQueue();
   }, [clearQueue, handleCancelCompression]);
 
@@ -398,12 +540,17 @@ export function App() {
   const editingPdfItem = editingPdfId
     ? (files.find((f) => f.id === editingPdfId) ?? null)
     : null;
+  const previewItem = previewItemId
+    ? (files.find((f) => f.id === previewItemId) ?? null)
+    : null;
 
   const hasFiles = files.length > 0;
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 transition-colors dark:bg-[#0B0D10] dark:text-[#F3F4F6]">
-      <Header />
+      <Header
+        onOpenConvertTools={() => setConvertModalTab('images-to-pdf')}
+      />
 
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
         {!hasFiles ? (
@@ -430,6 +577,7 @@ export function App() {
               onRetry={handleRetryFile}
               onSave={handleSaveSingle}
               onEditPdf={(item) => setEditingPdfId(item.id)}
+              onPreview={(item) => setPreviewItemId(item.id)}
             />
           </div>
         )}
@@ -439,10 +587,13 @@ export function App() {
         files={files}
         totalSavedBytes={totalSavedBytes}
         isCompressing={isCompressing}
+        settingsChangedSinceLastRun={settingsChangedSinceLastRun}
         onCompressAll={handleCompressAll}
+        onRecompressAll={handleRecompressAll}
         onCancelCompression={handleCancelCompression}
         onSaveAll={handleSaveAll}
         onClearQueue={handleClearQueue}
+        onOpenConvertImagesToPdf={() => setConvertModalTab('images-to-pdf')}
       />
 
       <ToastContainer />
@@ -462,6 +613,27 @@ export function App() {
             item={editingPdfItem}
             onClose={() => setEditingPdfId(null)}
             onAddOutputToQueue={handleAddEditedPdfToQueue}
+          />
+        </Suspense>
+      )}
+
+      {previewItem && (
+        <Suspense fallback={null}>
+          <PreviewModal
+            item={previewItem}
+            onSave={handleSaveSingle}
+            onClose={() => setPreviewItemId(null)}
+          />
+        </Suspense>
+      )}
+
+      {convertModalTab && (
+        <Suspense fallback={null}>
+          <ConvertToolsModal
+            initialTab={convertModalTab}
+            queuedFiles={files}
+            onAddFileToQueue={(file) => addFiles([file])}
+            onClose={() => setConvertModalTab(null)}
           />
         </Suspense>
       )}

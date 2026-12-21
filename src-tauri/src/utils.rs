@@ -30,17 +30,19 @@ pub fn resolve_quality(options: &CompressionOptions) -> u8 {
 }
 
 /// Generates a non-destructive output path in the same directory as `source_path`
-/// using the provided suffix (e.g., `report.pdf` + `compressed` -> `report-compressed.pdf`).
-pub fn resolve_unique_suffixed_path(
+/// using the provided suffix and an optional override extension.
+pub fn resolve_unique_path_with_ext(
     source_path: &Path,
     suffix_label: &str,
+    override_ext: Option<&str>,
 ) -> Result<PathBuf, CompressionError> {
     let parent = source_path.parent().unwrap_or_else(|| Path::new("."));
     let stem = source_path
         .file_stem()
         .and_then(|s| s.to_str())
         .ok_or_else(|| CompressionError::Processing("Invalid source file name.".into()))?;
-    let ext = source_path.extension().and_then(|e| e.to_str());
+    let source_ext = source_path.extension().and_then(|e| e.to_str());
+    let ext = override_ext.or(source_ext);
 
     let clean_suffix: String = suffix_label
         .chars()
@@ -84,6 +86,13 @@ pub fn resolve_unique_suffixed_path(
     Err(CompressionError::Processing(
         "Unable to determine a unique output filename.".into(),
     ))
+}
+
+pub fn resolve_unique_suffixed_path(
+    source_path: &Path,
+    suffix_label: &str,
+) -> Result<PathBuf, CompressionError> {
+    resolve_unique_path_with_ext(source_path, suffix_label, None)
 }
 
 /// Generates a non-destructive output path in the same directory as `source_path`:

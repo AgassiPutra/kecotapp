@@ -3,16 +3,19 @@ import { Droplets, FileCog, Sliders, Trash2 } from 'lucide-react';
 import type {
   PdfAnnotation,
   PdfMetadataSettings,
+  PdfPageNumberSettings,
   PdfWatermarkSettings,
 } from '../../types/pdfEditor';
 
 interface InspectorPanelProps {
   selectedAnnotation: PdfAnnotation | null;
   watermark: PdfWatermarkSettings;
+  pageNumbers: PdfPageNumberSettings;
   metadata: PdfMetadataSettings;
   onUpdateAnnotation: (id: string, patch: Partial<PdfAnnotation>) => void;
   onDeleteAnnotation: (id: string) => void;
   onUpdateWatermark: (patch: Partial<PdfWatermarkSettings>) => void;
+  onUpdatePageNumbers: (patch: Partial<PdfPageNumberSettings>) => void;
   onUpdateMetadata: (patch: Partial<PdfMetadataSettings>) => void;
 }
 
@@ -25,10 +28,12 @@ const HIGHLIGHT_SWATCHES = ['#FDE047', '#86EFAC', '#93C5FD', '#F9A8D4'];
 export function InspectorPanel({
   selectedAnnotation,
   watermark,
+  pageNumbers,
   metadata,
   onUpdateAnnotation,
   onDeleteAnnotation,
   onUpdateWatermark,
+  onUpdatePageNumbers,
   onUpdateMetadata,
 }: InspectorPanelProps) {
   const [tab, setTab] = useState<InspectorTab>('element');
@@ -441,6 +446,91 @@ export function InspectorPanel({
                 onChange={(e) => onUpdateWatermark({ color: e.target.value })}
                 className="h-7 w-10 cursor-pointer rounded border border-slate-300 bg-transparent dark:border-[#2C3340]"
               />
+            </div>
+
+            {/* Auto Page Numbers */}
+            <div className="space-y-3 border-t border-slate-200 pt-3.5 dark:border-[#232832]">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-800 dark:text-[#F3F4F6]">
+                  Auto Page Numbers
+                </span>
+                <input
+                  type="checkbox"
+                  checked={pageNumbers.enabled}
+                  onChange={(e) =>
+                    onUpdatePageNumbers({ enabled: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-[#3B82F6]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium text-slate-700 dark:text-[#F3F4F6]">
+                  Format
+                </label>
+                <select
+                  disabled={!pageNumbers.enabled}
+                  value={pageNumbers.format}
+                  onChange={(e) =>
+                    onUpdatePageNumbers({
+                      format: e.target.value as PdfPageNumberSettings['format'],
+                    })
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 disabled:opacity-50 dark:border-[#2C3340] dark:bg-[#0B0D10] dark:text-[#F3F4F6]"
+                >
+                  <option value="n-of-total">1 / 10</option>
+                  <option value="page-n-of-total">Page 1 of 10</option>
+                  <option value="n-only">1</option>
+                </select>
+              </div>
+
+              <div>
+                <span className="mb-1 block font-medium text-slate-700 dark:text-[#F3F4F6]">
+                  Position
+                </span>
+                <div className="grid grid-cols-3 gap-1">
+                  {(
+                    [
+                      { id: 'bottom-left', label: 'Left' },
+                      { id: 'bottom-center', label: 'Center' },
+                      { id: 'bottom-right', label: 'Right' },
+                    ] as const
+                  ).map((pos) => (
+                    <button
+                      key={pos.id}
+                      type="button"
+                      disabled={!pageNumbers.enabled}
+                      onClick={() => onUpdatePageNumbers({ position: pos.id })}
+                      className={`rounded-md border py-1 text-[11px] font-medium disabled:opacity-50 ${
+                        pageNumbers.position === pos.id
+                          ? 'border-[#3B82F6] bg-[#3B82F6]/15 text-[#3B82F6]'
+                          : 'border-slate-300 text-slate-600 dark:border-[#2C3340] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      {pos.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-medium text-slate-700 dark:text-[#F3F4F6]">
+                  Start from page
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  disabled={!pageNumbers.enabled}
+                  value={pageNumbers.startFromPage}
+                  onChange={(e) =>
+                    onUpdatePageNumbers({
+                      startFromPage: Math.max(1, Number(e.target.value) || 1),
+                    })
+                  }
+                  className="w-16 rounded-md border border-slate-300 bg-white px-2 py-1 text-right text-xs tabular-nums disabled:opacity-50 dark:border-[#2C3340] dark:bg-[#0B0D10] dark:text-[#F3F4F6]"
+                />
+              </div>
             </div>
           </div>
         )}

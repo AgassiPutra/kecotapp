@@ -4,6 +4,7 @@ import type {
   EditorPageItem,
   PdfAnnotation,
   PdfMetadataSettings,
+  PdfPageNumberSettings,
   PdfSourceDocument,
   PdfWatermarkSettings,
 } from '../types/pdfEditor';
@@ -229,14 +230,30 @@ function normalizeRotation(angle: number): 0 | 90 | 180 | 270 {
   return 0;
 }
 
+export function formatPageNumberLabel(
+  pageNumber: number,
+  totalPages: number,
+  format: PdfPageNumberSettings['format'],
+): string {
+  switch (format) {
+    case 'page-n-of-total':
+      return `Page ${pageNumber} of ${totalPages}`;
+    case 'n-only':
+      return `${pageNumber}`;
+    default:
+      return `${pageNumber} / ${totalPages}`;
+  }
+}
+
 export async function exportEditedPdf(params: {
   sources: Map<string, PdfSourceDocument>;
   pages: EditorPageItem[];
   annotations: PdfAnnotation[];
   watermark: PdfWatermarkSettings;
+  pageNumbers: PdfPageNumberSettings;
   metadata: PdfMetadataSettings;
 }): Promise<Uint8Array> {
-  const { sources, pages, annotations, watermark, metadata } = params;
+  const { sources, pages, annotations, watermark, pageNumbers, metadata } = params;
 
   if (pages.length === 0) {
     throw new Error('Cannot save an empty PDF. Keep at least one page.');
@@ -267,7 +284,9 @@ export async function exportEditedPdf(params: {
     annotationsByPage.set(ann.pageId, list);
   }
 
-  for (const pageItem of pages) {
+  for (let pageOrderIdx = 0; pageOrderIdx < pages.length; pageOrderIdx += 1) {
+    const pageItem = pages[pageOrderIdx];
+    if (!pageItem) continue;
     const srcDoc = loadedSources.get(pageItem.sourceId);
     if (!srcDoc) continue;
 
@@ -422,6 +441,43 @@ export async function exportEditedPdf(params: {
         color: rgb(wmCol.r, wmCol.g, wmCol.b),
         opacity: Math.min(0.85, Math.max(0.05, watermark.opacity)),
         rotate: degrees(45),
+      });
+    }
+
+    // Optional footer page numbering (supports skipping cover pages via startFromPage).
+    const oneBasedPage = pageOrderIdx + 1;
+    if (pageNumbers.enabled && oneBasedPage >= Math.max(1, pageNumbers.startFromPage)) {
+      const label = sanitizeWinAnsi(
+        formatPageNumberLabel(oneBasedPage, pages.length, pageNumbers.format),
+      );
+      const pnSize = Math.max(7, Math.min(20, pageNumbers.fontSize));
+      const pnCol = parseHexColor(pageNumbers.color);
+      const visualW =
+        totalRotation === 90 || totalRotation === 270 ? pageH : pageW;
+      const labelWidthRatio =
+        fontRegular.widthOfTextAtSize(label, pnSize) / Math.max(1, visualW);
+
+      let xRatio = 0.5 - labelWidthRatio / 2;
+      if (pageNumbers.position === 'bottom-left') {
+        xRatio = 0.05;
+      } else if (pageNumbers.position === 'bottom-right') {
+        xRatio = Math.max(0.05, 0.95 - labelWidthRatio);
+      }
+
+      const pnMapped = visualRectToPdf(
+        { x: xRatio, y: 0.968, width: labelWidthRatio, height: 0 },
+        pageW,
+        pageH,
+        totalRotation,
+      );
+
+      copiedPage.drawText(label, {
+        x: pnMapped.x,
+        y: pnMapped.y,
+        size: pnSize,
+        font: fontRegular,
+        color: rgb(pnCol.r, pnCol.g, pnCol.b),
+        rotate: degrees(pnMapped.rotateDeg),
       });
     }
   }
