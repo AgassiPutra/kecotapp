@@ -71,9 +71,14 @@ pub fn compress_raster_bytes(
     match format {
         RasterFormat::Jpeg => {
             let rgb = processed.to_rgb8();
-            let mut encoder = JpegEncoder::new_with_quality(&mut output, quality.clamp(10, 100));
+            let encoder = JpegEncoder::new_with_quality(&mut output, quality.clamp(10, 100));
             encoder
-                .encode_image(&rgb)
+                .write_image(
+                    rgb.as_raw(),
+                    rgb.width(),
+                    rgb.height(),
+                    ExtendedColorType::Rgb8,
+                )
                 .map_err(|e| CompressionError::Processing(format!("JPEG encode failed: {e}")))?;
         }
         RasterFormat::Png => {

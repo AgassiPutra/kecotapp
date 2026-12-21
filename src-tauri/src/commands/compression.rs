@@ -174,7 +174,7 @@ pub async fn read_file_for_fallback(source_path: String) -> Result<Response, Str
 /// Persists a Web Worker fallback output received over raw binary IPC (`InvokeBody::Raw`)
 /// next to the original file using non-destructive `-compressed` naming.
 #[tauri::command]
-pub async fn write_fallback_output(
+pub fn write_fallback_output(
     request: Request<'_>,
 ) -> Result<NativeCompressionResult, String> {
     let encoded_path = request
@@ -197,7 +197,7 @@ pub async fn write_fallback_output(
                 )
                 .into());
             }
-            data.clone()
+            data
         }
         _ => {
             return Err(CompressionError::Processing(
@@ -207,54 +207,52 @@ pub async fn write_fallback_output(
         }
     };
 
-    let join_result = tauri::async_runtime::spawn_blocking(move || {
-        let src = PathBuf::from(&source_path);
-        let original_size = fs::metadata(&src).map_err(CompressionError::Io)?.len();
-        let compressed_size = bytes.len() as u64;
-        let source_name = src
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("document.pdf")
-            .to_string();
+    let src = PathBuf::from(&source_path);
+    let original_size = fs::metadata(&src)
+        .map_err(CompressionError::Io)
+        .map_err(String::from)?
+        .len();
+    let compressed_size = bytes.len() as u64;
+    let source_name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("document.pdf")
+        .to_string();
 
-        if compressed_size == 0 || compressed_size >= original_size {
-            return Ok(NativeCompressionResult {
-                output_name: source_name,
-                output_path: source_path,
-                original_size,
-                compressed_size: original_size,
-                already_optimized: true,
-            });
-        }
-
-        let final_path = resolve_unique_output_path(&src)?;
-        let temp_path = crate::utils::build_temp_path(&final_path, "fallback");
-        let mut guard = TempFileGuard::new(temp_path);
-        fs::write(guard.path(), &bytes).map_err(CompressionError::Io)?;
-        fs::rename(guard.path(), &final_path).map_err(CompressionError::Io)?;
-        guard.disarm();
-
-        let output_name = final_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(&source_name)
-            .to_string();
-
-        Ok(NativeCompressionResult {
-            output_name,
-            output_path: final_path.to_string_lossy().to_string(),
+    if compressed_size == 0 || compressed_size >= original_size {
+        return Ok(NativeCompressionResult {
+            output_name: source_name,
+            output_path: source_path,
             original_size,
-            compressed_size,
-            already_optimized: false,
-        })
-    })
-    .await;
-
-    match join_result {
-        Ok(Ok(result)) => Ok(result),
-        Ok(Err(err)) => Err(err.into()),
-        Err(e) => Err(CompressionError::Processing(format!("Fallback write failed: {e}")).into()),
+            compressed_size: original_size,
+            already_optimized: true,
+        });
     }
+
+    let final_path = resolve_unique_output_path(&src).map_err(String::from)?;
+    let temp_path = crate::utils::build_temp_path(&final_path, "fallback");
+    let mut guard = TempFileGuard::new(temp_path);
+    fs::write(guard.path(), bytes)
+        .map_err(CompressionError::Io)
+        .map_err(String::from)?;
+    fs::rename(guard.path(), &final_path)
+        .map_err(CompressionError::Io)
+        .map_err(String::from)?;
+    guard.disarm();
+
+    let output_name = final_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&source_name)
+        .to_string();
+
+    Ok(NativeCompressionResult {
+        output_name,
+        output_path: final_path.to_string_lossy().to_string(),
+        original_size,
+        compressed_size,
+        already_optimized: false,
+    })
 }
 
 #[tauri::command]
